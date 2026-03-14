@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MC 3D方块查看器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+transition: background-image 0.8s ease;
+backdrop-filter: blur(99px);
+background-size: cover;
+background-position: center;
+        }
+        #container {
+            width: 100vw;
+            height: 100vh;
+            perspective: 1200px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        /* 顶部栏 */
+        .top-bar {
+            position: fixed;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            z-index: 99;
+        }
+        .btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.15);
+            color: #fff;
+            border: 1px solid rgba(255,255,255,0.3);
+            font-size: 22px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn:disabled {
+            background: rgba(255,255,255,0.05);
+            color: #777;
+        }
+        .cube-name {
+            color: white;
+            font-size: 26px;
+            font-weight: bold;
+            min-width: 180px;
+            text-align: center;
+        }
+        /* 方块 */
+        .cube-wrapper {
+            transform-style: preserve-3d;
+            transform: rotateX(25deg) rotateY(40deg);
+            transition: transform 0.1s;
+            cursor: grab;
+        }
+        .cube {
+            width: 220px;
+            height: 220px;
+            position: relative;
+            transform-style: preserve-3d;
+        }
+        .face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            background-size: cover;
+            background-position: center;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .front  { transform: translateZ(110px); }
+        .back   { transform: rotateY(180deg) translateZ(110px); }
+        .left   { transform: rotateY(-90deg) translateZ(110px); }
+        .right  { transform: rotateY(90deg) translateZ(110px); }
+        .top    { transform: rotateX(90deg) translateZ(110px); }
+        .bottom { transform: rotateX(-90deg) translateZ(110px); }
+
+        /* 底部提示 */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            color: #fff;
+            padding: 10px 22px;
+            border-radius: 6px;
+            font-size: 15px;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .toast.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="top-bar">
+            <button id="prev" class="btn">←</button>
+            <div id="cubeName">加载中...</div>
+            <button id="next" class="btn">→</button>
+        </div>
+
+        <div class="cube-wrapper">
+            <div class="cube">
+                <div class="face front"></div>
+                <div class="face back"></div>
+                <div class="face left"></div>
+                <div class="face right"></div>
+                <div class="face top"></div>
+                <div class="face bottom"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const cubeWrapper = document.querySelector('.cube-wrapper');
+        const cubeNameEl = document.getElementById('cubeName');
+        const prevBtn = document.getElementById('prev');
+        const nextBtn = document.getElementById('next');
+        const toastEl = document.getElementById('toast');
+
+        let cubeList = [];
+        let currentIndex = 0;
+        let isLoading = false;
+
+        // 旋转
+        let isDrag = false;
+        let startX, startY;
+        let rx = 25, ry = 40;
+
+        // 读取 cube_list.txt
+       async function init() {
+  try {
+    cubeList = ["草方块", "TNT"]; // ← 这里写你要的方块名
+
+                if (cubeList.length === 0) {
+                    showToast('配置文件为空', true);
+                    return;
+                }
+
+                await loadCube(0);
+                cubeNameEl.textContent = cubeList[0];
+                updateBtn();
+                showToast('已加载：' + cubeList[0]);
+            } catch (e) {
+                showToast('读取配置失败：' + e.message, true);
+                cubeNameEl.textContent = '加载失败';
+            }
+        }
+
+        // 加载方块贴图：从「方块名/1.png~6.png」
+        function loadCube(index) {
+            return new Promise(resolve => {
+                if (isLoading) return;
+                isLoading = true;
+
+                const name = cubeList[index];
+                const faces = ['front', 'back', 'left', 'right', 'top', 'bottom'];
+                let done = 0;
+document.body.style.backgroundImage = `url('${cubeList[0]}/1.png')`;
+
+                faces.forEach((cls, i) => {
+                    const face = document.querySelector('.' + cls);
+                    const src = `${name}/${i+1}.png`;
+                    const img = new Image();
+
+                    img.onload = () => {
+                        face.style.backgroundImage = `url(${src})`;
+                        done++;
+                        if (done === 6) { isLoading = false; resolve(); }
+                    };
+                    img.onerror = () => {
+                        face.style.background = '#333';
+                        face.innerText = `${name}/${i+1}.png`;
+                        face.style.color = '#fff';
+                        face.style.display = 'flex';
+                        face.style.justifyContent = 'center';
+                        face.style.alignItems = 'center';
+                        done++;
+                        if (done === 6) { isLoading = false; resolve(); }
+                    };
+                    img.src = src;
+                });
+            });
+        }
+
+        // 切换方块
+        async function switchTo(dir) {
+            const to = currentIndex + dir;
+            if (to < 0 || to >= cubeList.length) {
+                showToast('已经是最后一个', true);
+                return;
+            }
+            currentIndex = to;
+            cubeNameEl.textContent = cubeList[currentIndex];
+            updateBtn();
+            await loadCube(currentIndex);
+            showToast('已切换：' + cubeList[currentIndex]);
+        }
+
+        function updateBtn() {
+            prevBtn.disabled = currentIndex <= 0;
+            nextBtn.disabled = currentIndex >= cubeList.length - 1;
+        }
+
+        function showToast(msg, err = false) {
+            toastEl.textContent = msg;
+            toastEl.className = 'toast show';
+            if (err) toastEl.style.color = '#f44';
+            setTimeout(() => toastEl.className = 'toast', 2500);
+        }
+
+        // 拖动旋转
+        cubeWrapper.addEventListener('mousedown', e => {
+            isDrag = true;
+            startX = e.clientX;
+            startY = e.clientY;
+        });
+        document.addEventListener('mousemove', e => {
+            if (!isDrag) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            ry += dx * 0.4;
+            rx -= dy * 0.4;
+            cubeWrapper.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+            startX = e.clientX;
+            startY = e.clientY;
+        });
+        document.addEventListener('mouseup', () => isDrag = false);
+
+        // 按钮
+        prevBtn.onclick = () => switchTo(-1);
+        nextBtn.onclick = () => switchTo(1);
+
+        init();
+
+    </script>
+</body>
+</html>
